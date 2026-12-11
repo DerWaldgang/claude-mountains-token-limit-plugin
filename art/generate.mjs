@@ -1,0 +1,101 @@
+// Рисует панораму: небо, облака, снежные хребты, вайнахские башни, луга и лес.
+// Запуск: node generate.mjs day|night <файл.svg>
+import { writeFileSync } from 'node:fs'
+const W = 1600, H = 150
+
+const NIGHT = process.argv[2] === 'night'
+const P = NIGHT
+  ? { sky: ['#131c2b', '#33455a'], farL: ['#4d6076', '#3c4e62'], farD: ['#35475b', '#33455a'], midL: ['#3d4f62', '#32434f'], midD: ['#2c3c4d', '#2b3b48'], snow: '#b9c8d6', snowD: '#7389a0', snow2: '#93a6b7', snow2D: '#5f7489', mist: '#3b4d60', stone: '#1d2833', dark: '#161f29', win: '#e3b667', spur: ['#283a3b', '#25363a'], meadow: ['#22332f', '#1e2e2b'], front: ['#1a2826', '#152120'], fir1: '#203032', fir2: '#182725', fir3: '#111c1b', cloud: '#5a6f86', cloudO: .35 }
+  : { sky: ['#cfdde5', '#eef2f0'], farL: ['#bccbd5', '#dbe4e7'], farD: ['#a3b7c4', '#cfdbe0'], midL: ['#a9bbc3', '#cdd8d9'], midD: ['#92a8b3', '#c2cfd1'], snow: '#fbfcfc', snowD: '#c9d8e1', snow2: '#f1f5f6', snow2D: '#c3d2d9', mist: '#f3f6f5', stone: '#8d9a97', dark: '#74837f', win: '#5d6b69', spur: ['#a3b3a0', '#b9c6b0'], meadow: ['#b3c09c', '#a7b691'], front: ['#93a680', '#869a76'], fir1: '#8fa48c', fir2: '#7d9378', fir3: '#6f866b', cloud: '#fff', cloudO: 1 }
+let seed = 11
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+const r = n => Math.round(n * 10) / 10
+const pts = a => a.map(([x, y]) => `${r(x)} ${r(y)}`).join('L')
+
+// Гребень: опорные точки, между ними дробление с затухающим шумом.
+const ridge = (keys, rough, depth = 5) => {
+  let line = keys
+  for (let d = 0; d < depth; d++) {
+    const next = []
+    for (let i = 0; i < line.length - 1; i++) {
+      const [a, b] = [line[i], line[i + 1]]
+      next.push(a, [(a[0] + b[0]) / 2 + (rnd() - .5) * (b[0] - a[0]) * .2, (a[1] + b[1]) / 2 + (rnd() - .5) * rough * (b[0] - a[0])])
+    }
+    line = [...next, line.at(-1)]
+  }
+  return line
+}
+const body = line => `M${pts(line)}L${W} ${H}L0 ${H}Z`
+const yAt = (line, x) => {
+  for (let i = 0; i < line.length - 1; i++) { const [a, b] = [line[i], line[i + 1]]; if (x >= a[0] && x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0] || 1) }
+  return H
+}
+// Гора: рваные склоны, извилистое ребро от вершины делит её на свет и тень, снег лежит языками.
+const jag = (a, b, n, amp) => Array.from({ length: n + 1 }, (_, i) => {
+  const t = i / n, e = i === 0 || i === n ? 0 : 1
+  return [a[0] + (b[0] - a[0]) * t + e * (rnd() - .5) * amp, a[1] + (b[1] - a[1]) * Math.pow(t, .86) + e * (rnd() - .5) * amp]
+})
+const mountain = (x, top, w, base, snowAt, c) => {
+  const p = [x, top], L = jag(p, [x - w, base], 12, 5), R = jag(p, [x + w * 1.08, base], 12, 5)
+  const spine = jag(p, [x + w * .16, base], 9, 9)
+  const face = (side) => `M${pts(side)}L${pts([...spine].reverse())}Z`
+  // Нижняя граница снега на склоне: крупные языки разной длины.
+  const cap = (side) => {
+    const edge = side.filter(q => q[1] <= snowAt), rib = spine.filter(q => q[1] <= snowAt + 5)
+    if (edge.length < 2 || rib.length < 2) return ''
+    const a = edge.at(-1), b = rib.at(-1), n = 5, low = []
+    for (let i = 1; i < n; i++) { const t = i / n; low.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + (i % 2 ? 1 : -1) * (snowAt - top) * (.1 + rnd() * .2)]) }
+    return `M${pts(edge)}L${pts(low)}L${pts([...rib].reverse())}Z`
+  }
+  return `<path fill="${c.lit}" d="${face(L)}"/><path fill="${c.dark}" d="${face(R)}"/><path fill="${c.snow}" d="${cap(L)}"/><path fill="${c.snowDark}" d="${cap(R)}"/>`
+}
+const range = (list, base, snowAt, c) => list.map(([x, top, w]) => mountain(x, top, w, base, snowAt, c)).join('')
+
+const FAR = { lit: 'url(#farL)', dark: 'url(#farD)', snow: P.snow, snowDark: P.snowD }
+const MID = { lit: 'url(#midL)', dark: 'url(#midD)', snow: P.snow2, snowDark: P.snow2D }
+// Дальний Главный хребет: сначала второстепенные вершины, потом крупные.
+const far = range([[60, 50, 110], [185, 46, 90], [395, 48, 95], [470, 42, 90], [560, 46, 80], [735, 42, 100], [815, 34, 90], [1010, 34, 95], [1170, 50, 90], [1250, 44, 90], [1395, 48, 80], [1580, 42, 110], [300, 32, 125], [640, 24, 120], [905, 9, 150], [1085, 36, 85], [1330, 30, 115], [1490, 36, 105]], 112, 62, FAR)
+const mid = range([[20, 74, 120], [140, 80, 100], [260, 72, 120], [390, 84, 90], [560, 78, 120], [690, 84, 100], [800, 76, 120], [960, 82, 110], [1250, 78, 110], [1360, 70, 120], [1480, 80, 100], [1590, 72, 110]], 126, 86, MID)
+const spur = ridge([[0, 112], [160, 104], [300, 114], [420, 100], [520, 106], [640, 118], [860, 114], [1010, 104], [1120, 97], [1200, 101], [1330, 114], [1470, 106], [1600, 112]], .07)
+const meadow = ridge([[0, 124], [220, 118], [480, 128], [760, 121], [1040, 129], [1320, 120], [1600, 127]], .03, 4)
+const front = ridge([[0, 138], [260, 133], [560, 141], [900, 135], [1240, 141], [1600, 134]], .02, 4)
+
+// Боевая башня: сужается кверху, машикули под ступенчатой пирамидальной крышей.
+const battle = (x, h, line = spur) => {
+  const y = yAt(line, x) + 2, b = h * .115, t = h * .07, top = y - h, rf = h * .17
+  const steps = [0, 1, 2, 3].map(i => { const w = t * 1.12 * (1 - i / 4), yy = top - rf * i / 4; return `M${r(x - w)} ${r(yy)}h${r(w * 2)}v${r(-rf / 4 - .1)}h${r(-w * 2)}z` }).join('')
+  const m = t * .5
+  return { stone: `M${r(x - b)} ${r(y)}L${r(x - t)} ${r(top)}h${r(t * 2)}L${r(x + b)} ${r(y)}z${steps}M${r(x - t - .7)} ${r(top + h * .07)}h${r(t * 2 + 1.4)}v${r(h * .06)}h${r(-t * 2 - 1.4)}z`,
+    dark: `M${r(x + t * .25)} ${r(top)}H${r(x + t)}L${r(x + b)} ${r(y)}H${r(x + b * .25)}z`,
+    win: `M${r(x - m / 2)} ${r(top + h * .24)}h${r(m)}v${r(h * .05)}h${r(-m)}zM${r(x - m / 2)} ${r(top + h * .46)}h${r(m)}v${r(h * .05)}h${r(-m)}z` }
+}
+// Жилая башня: ниже, шире, плоская кровля.
+const home = (x, h, w, line = spur) => {
+  const y = yAt(line, x) + 2, top = y - h
+  return { stone: `M${r(x - w)} ${r(y)}L${r(x - w * .84)} ${r(top)}h${r(w * 1.68)}L${r(x + w)} ${r(y)}z`, dark: `M${r(x + w * .3)} ${r(top)}H${r(x + w * .84)}L${r(x + w)} ${r(y)}H${r(x + w * .34)}z`,
+    win: `M${r(x - w * .35)} ${r(top + h * .35)}h${r(w * .3)}v${r(h * .2)}h${r(-w * .3)}z` }
+}
+const village = [home(1096, 12, 6.5), battle(1112, 35), home(1127, 14, 7), battle(1146, 28), home(1161, 10, 6), battle(436, 25), home(449, 10, 5.5)]
+const all = k => village.map(v => v[k]).join('')
+
+// Ели: мелкие, группами, с просветами.
+const firs = (line, groups, size) => groups.flatMap(([from, to, n]) => Array.from({ length: n }, () => {
+  const x = from + rnd() * (to - from), h = size * (.65 + rnd() * .6), w = h * .24, y = yAt(line, x) + 2
+  return `M${r(x)} ${r(y - h)}L${r(x + w * .6)} ${r(y - h * .55)}h${r(-w * .2)}L${r(x + w)} ${r(y)}H${r(x - w)}L${r(x - w * .4)} ${r(y - h * .55)}h${r(-w * .2)}z`
+})).join('')
+const cloud = (x, y, s, o) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o}"><ellipse cx="0" cy="0" rx="64" ry="7"/><ellipse cx="-20" cy="-6" rx="26" ry="9"/><ellipse cx="12" cy="-9" rx="30" ry="12"/><ellipse cx="38" cy="-4" rx="22" ry="7"/></g>`
+const grad = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`
+const mist = (y, h, o) => `<rect y="${y}" width="${W}" height="${h}" fill="url(#mist)" opacity="${o}"/>`
+
+// Ночь: Млечный Путь, звёзды разной яркости и молодой месяц. Генератор свой, чтобы горы совпадали с дневными.
+let starSeed = 77
+const sr = () => { starSeed = (starSeed * 16807) % 2147483647; return starSeed / 2147483647 }
+const stars = Array.from({ length: 210 }, (_, i) => {
+  const band = i % 3 === 0, x = band ? 420 + sr() * 620 : sr() * W, y = band ? 4 + (x - 420) * .045 + (sr() - .5) * 26 : Math.pow(sr(), 1.35) * 74
+  const big = i % 23 === 0
+  return `<circle cx="${r(x)}" cy="${r(Math.max(2, y))}" r="${big ? 1.25 : r(.45 + sr() * .45)}" opacity="${r(big ? .95 : .35 + sr() * .5)}"/>`
+}).join('')
+const heaven = !NIGHT ? '' : `<ellipse cx="730" cy="20" rx="360" ry="15" transform="rotate(2.6 730 20)" fill="#8fa5c0" opacity=".2" filter="url(#glow)"/><g fill="#eaf1f8">${stars}</g><circle cx="1352" cy="26" r="26" fill="#cfdcec" opacity=".13" filter="url(#glow)"/><path d="M1356 15a12 12 0 1 0 9 17a10 10 0 0 1 -9 -17z" fill="#eef1e6"/>`
+
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${['sky', 'farL', 'farD', 'midL', 'midD', 'spur', 'meadow', 'front'].map(k => grad(k, ...P[k])).join('')}<linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.mist}" stop-opacity="0"/><stop offset=".6" stop-color="${P.mist}" stop-opacity="1"/><stop offset="1" stop-color="${P.mist}" stop-opacity="0"/></linearGradient><filter id="soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3"/></filter><filter id="glow" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="9"/></filter><clipPath id="card"><rect width="${W}" height="${H}" rx="14"/></clipPath></defs><g clip-path="url(#card)"><rect width="${W}" height="${H}" fill="url(#sky)"/>${heaven}<g fill="${P.cloud}" opacity="${P.cloudO}" filter="url(#soft)">${cloud(190, 24, 1.1, .75)}${cloud(500, 16, .8, .6)}${cloud(1130, 20, 1, .7)}${cloud(1440, 22, 1.2, .75)}</g>${far}${mist(58, 46, .6)}${mid}${mist(84, 38, .75)}<path fill="${P.stone}" d="${all('stone')}"/><path fill="${P.dark}" opacity=".55" d="${all('dark')}"/><path fill="${P.win}" d="${all('win')}"/><path fill="url(#spur)" d="${body(spur)}"/><path fill="${P.fir1}" d="${firs(spur, [[20, 130, 16], [250, 380, 18], [600, 830, 26], [1230, 1380, 20], [1500, 1590, 12]], 9)}"/>${mist(104, 26, .55)}<path fill="url(#meadow)" d="${body(meadow)}"/><path fill="${P.fir2}" d="${firs(meadow, [[0, 150, 18], [330, 520, 20], [700, 860, 18], [1180, 1290, 12], [1420, 1600, 22]], 14)}"/><path fill="url(#front)" d="${body(front)}"/><path fill="${P.fir3}" d="${firs(front, [[0, 70, 9], [560, 690, 12], [930, 990, 5], [1520, 1600, 10]], 20)}"/></g></svg>`
+writeFileSync(process.argv[3], svg); console.log(svg.length)

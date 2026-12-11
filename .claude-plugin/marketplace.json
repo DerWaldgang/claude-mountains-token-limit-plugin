@@ -1,0 +1,5 @@
+{
+  "name": "claude-mountains",
+  "owner": { "name": "DerWaldgang" },
+  "plugins": [{ "name": "gory", "source": "./" }]
+}

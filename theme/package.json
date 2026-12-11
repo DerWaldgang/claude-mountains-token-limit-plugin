@@ -1,0 +1,2 @@
+{ "name": "gory-theme", "displayName": "Горы", "description": "Приглушённые темы: день со снегом и хвоей, ночь со звёздным небом", "version": "0.1.0", "publisher": "local", "engines": { "vscode": "^1.80.0" }, "categories": ["Themes"],
+  "contributes": { "themes": [{ "label": "Горы", "uiTheme": "vs", "path": "./themes/day.json" }, { "label": "Горы · Ночь", "uiTheme": "vs-dark", "path": "./themes/night.json" }] } }
