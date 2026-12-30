@@ -69,9 +69,17 @@ const refresh = async ($: EngineInterface) => {
   ])
   const windows = (Array.isArray(stored) ? stored.filter(isWindow) : []).filter(w => w.resetsAt === null || w.resetsAt > now)
   const next: View = { windows, isArtShown: isArtHidden !== true, isNight, now }
+  const current = await read($, view)
+
+  // Запись перерисовывает полосу и заново шлёт картинку в вебвью: пишем, только если на экране что-то поменяется.
+  if (current !== null && look(current) === look(next)) return
 
   await update($, view, () => next)
 }
+
+// То, что видно в полосе: тема, картинка, проценты и отсчёт до сброса с точностью до минуты.
+const look = (v: View) =>
+  JSON.stringify([v.isNight, v.isArtShown, v.windows.map(w => [w.kind, w.percent, w.resetsAt === null ? null : left(w.resetsAt - v.now)])])
 
 const save = async ($: EngineInterface, limits: SessionRateLimit[]) => {
   const windows = toWindows(limits)
