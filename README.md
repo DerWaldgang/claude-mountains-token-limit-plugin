@@ -34,6 +34,6 @@ code --install-extension gory-theme.vsix
 
 ## Разработка
 
-- `node art/generate.mjs day|night <файл.svg>` рисует панораму. Готовые строки лежат в `hooks/panorama.ts`.
+- `node art/generate.mjs day|night <файл.svg>` рисует панораму, `node art/generate.mjs ts hooks/panorama.ts` пересобирает обе строки для мода.
 - `node theme/build.mjs theme/themes` собирает обе темы из палитр.
 - `claude plugin validate .` и `claude plugin test .` проверяют мод.

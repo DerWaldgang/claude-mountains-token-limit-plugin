@@ -34,6 +34,8 @@ test(`тема «${theme}»: панорама и лимиты в VS Code, в т�
     const art = (await ui.find({ type: 'Svg' } as never)) as { props: { source: string } } | undefined
     expect(Boolean(art)).toBe(surface === 'vscode')
     if (art) expect(art.props.source.includes('#131c2b')).toBe(isNight)
+    // Вебвью VS Code растеризует картинку сам: держим её лёгкой, без фильтров и clip-path.
+    if (art) expect(art.props.source.length < 40_000 && !/<filter|clip-path/.test(art.props.source)).toBe(true)
     await ui.unmount()
   }
 })
